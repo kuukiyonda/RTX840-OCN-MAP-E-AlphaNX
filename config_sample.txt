@@ -1,0 +1,184 @@
+# YAMAHA RTX840 / OCN Virtual Connect / NTT AlphaNX
+# Firmware: Rev.23.02.04
+# Tested: 2026-11-25
+#
+# Unofficial configuration example.
+# Authentication and environment-specific information
+# have been removed.
+# See README.md for details.
+
+# ==================================================
+# Routing
+# ==================================================
+
+ip route default gateway tunnel 1
+ipv6 route default gateway dhcp lan2
+ipv6 source address selection rule lifetime
+
+# ==================================================
+# Port-based VLAN
+# Port 1   : VLAN1 (NTT AlphaNX)
+# Port 2-4 : VLAN4 (Local network)
+# ==================================================
+
+lan type lan1 port-based-option=divide-network
+vlan port mapping lan1.2 vlan4
+vlan port mapping lan1.3 vlan4
+
+# ==================================================
+# WAN / IPv6 IPoE / DHCPv6-PD
+# ==================================================
+
+description lan2 OCN
+ngn type lan2 ntt
+ipv6 lan2 address dhcp
+ipv6 lan2 dhcp service client
+ipv6 lan2 secure filter in 101000 101001 101002 101003
+ipv6 lan2 secure filter out 101099 dynamic 101080 101081 101082 101083 101084 101085 101098 101099
+
+# ==================================================
+# Hikari Denwa / LAN pass-through
+# ==================================================
+
+lan pass-through member 1 vlan1 lan2
+lan pass-through ethertype 1 ipv4 arp
+
+# ==================================================
+# VLAN1 / DHCPv6-PD server for NTT AlphaNX
+# Delegated prefix length: /60
+# ==================================================
+
+ngn type vlan1 ntt
+ipv6 dhcp prefix 1 dhcp-prefix@lan2::A0:0:0:0:1/60
+ipv6 vlan1 dhcp service server prefix=1
+
+# ==================================================
+# VLAN4 / Local network
+# IPv4: 192.168.100.0/24
+# IPv6 prefix length: /64
+# ==================================================
+
+ip vlan4 address 192.168.100.1/24
+ipv6 prefix 1 dhcp-prefix@lan2::B0:0:0:0:1/64
+ipv6 vlan4 address dhcp-prefix@lan2::B0:0:0:0:1/64
+ipv6 vlan4 rtadv send 1 o_flag=on
+ipv6 vlan4 dhcp service server
+
+# ==================================================
+# MAP-E / OCN Virtual Connect
+# ==================================================
+
+pp disable all
+no tunnel enable all
+
+tunnel select 1
+ tunnel encapsulation map-e
+ tunnel map-e type ocn
+ ip tunnel mtu 1460
+ ip tunnel secure filter in 400003 400020 400021 400022 400023 400024 400025 400030 400032
+ ip tunnel secure filter out 400013 400020 400021 400022 400023 400024 400025 400026 400027 400099 dynamic 400080 400081 400082 400083 400084 400085 400098 400099
+ ip tunnel nat descriptor 20000
+ tunnel enable 1
+
+# ==================================================
+# IPv4 static filters
+# ==================================================
+
+ip filter 400000 reject 10.0.0.0/8 * * * *
+ip filter 400001 reject 172.16.0.0/12 * * * *
+ip filter 400002 reject 192.168.0.0/16 * * * *
+ip filter 400003 reject 192.168.100.0/24 * * * *
+ip filter 400010 reject * 10.0.0.0/8 * * *
+ip filter 400011 reject * 172.16.0.0/12 * * *
+ip filter 400012 reject * 192.168.0.0/16 * * *
+ip filter 400013 reject * 192.168.100.0/24 * * *
+ip filter 400020 reject * * udp,tcp 135 *
+ip filter 400021 reject * * udp,tcp * 135
+ip filter 400022 reject * * udp,tcp netbios_ns-netbios_ssn *
+ip filter 400023 reject * * udp,tcp * netbios_ns-netbios_ssn
+ip filter 400024 reject * * udp,tcp 445 *
+ip filter 400025 reject * * udp,tcp * 445
+ip filter 400026 restrict * * tcpfin * www,21,nntp
+ip filter 400027 restrict * * tcprst * www,21,nntp
+ip filter 400030 pass * 192.168.100.0/24 icmp * *
+ip filter 400031 pass * 192.168.100.0/24 established * *
+ip filter 400032 pass * 192.168.100.0/24 tcp * ident
+ip filter 400033 pass * 192.168.100.0/24 tcp ftpdata *
+ip filter 400034 pass * 192.168.100.0/24 tcp,udp * domain
+ip filter 400035 pass * 192.168.100.0/24 udp domain *
+ip filter 400036 pass * 192.168.100.0/24 udp * ntp
+ip filter 400037 pass * 192.168.100.0/24 udp ntp *
+ip filter 400099 pass * * * * *
+ip filter 500000 restrict * * * * *
+
+# ==================================================
+# IPv4 dynamic filters
+# ==================================================
+
+ip filter dynamic 400080 * * ftp
+ip filter dynamic 400081 * * domain
+ip filter dynamic 400082 * * www
+ip filter dynamic 400083 * * smtp
+ip filter dynamic 400084 * * pop3
+ip filter dynamic 400085 * * submission
+ip filter dynamic 400098 * * tcp
+ip filter dynamic 400099 * * udp
+
+# ==================================================
+# NAT
+# ==================================================
+
+nat descriptor type 20000 masquerade
+nat descriptor address outer 20000 map-e
+
+# ==================================================
+# IPv6 static filters
+# ==================================================
+
+ipv6 filter 101000 pass * * icmp6 * *
+ipv6 filter 101001 pass * * tcp * ident
+ipv6 filter 101002 pass * * udp * 546
+ipv6 filter 101003 pass * * 4
+ipv6 filter 101099 pass * * * * *
+
+# ==================================================
+# IPv6 dynamic filters
+# ==================================================
+
+ipv6 filter dynamic 101080 * * ftp
+ipv6 filter dynamic 101081 * * domain
+ipv6 filter dynamic 101082 * * www
+ipv6 filter dynamic 101083 * * smtp
+ipv6 filter dynamic 101084 * * pop3
+ipv6 filter dynamic 101085 * * submission
+ipv6 filter dynamic 101098 * * tcp
+ipv6 filter dynamic 101099 * * udp
+
+# ==================================================
+# DHCPv4 server
+# ==================================================
+
+dhcp service server
+dhcp server rfc2131 compliant except remain-silent
+dhcp scope 1 192.168.100.2-192.168.100.65/24
+dhcp client release linkdown on
+
+# ==================================================
+# DNS
+# ==================================================
+
+dns host vlan4
+dns service fallback on
+dns server dhcp lan2
+dns server select 500000 dhcp lan2 any .
+dns private address spoof on
+
+# ==================================================
+# Management / Other settings
+# ==================================================
+
+telnetd service off
+sip use on
+statistics traffic on
+
+# End of configuration
